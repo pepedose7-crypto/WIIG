@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>WIIG - Simulador de WII</title>
+  <style>
+    body { font-family: Arial, Helvetica, sans-serif; margin: 0; padding: 1rem; background: #f4f7fb; color:#222 }
+    header { display:flex; align-items:center; gap:1rem }
+    h1 { margin:0; font-size:1.25rem }
+    .simulator { display:flex; gap:1rem; margin-top:1rem }
+    .panel { background: #fff; border-radius:8px; padding:1rem; box-shadow:0 2px 6px rgba(0,0,0,0.08); flex:1 }
+    #pointerArea { background: linear-gradient(135deg,#e9f0ff, #fff); border:2px dashed #c7d8ff; border-radius:8px; height:320px; position:relative; overflow:hidden }
+    .dot { position:absolute; width:18px; height:18px; background:#2b6cff; border-radius:50%; transform:translate(-50%,-50%); box-shadow:0 2px 6px rgba(43,108,255,0.35)}
+    .buttons { display:flex; gap:0.5rem; flex-wrap:wrap }
+    button { padding:0.6rem 0.9rem; border-radius:6px; border:1px solid #cdd9ff; background:#ffffff; cursor:pointer }
+    button.primary { background:#2b6cff; color:#fff; border-color:#274fdc }
+    .console { background:#0b1220; color:#e6f0ff; padding:0.75rem; border-radius:6px; height:160px; overflow:auto; font-family:monospace; font-size:0.9rem }
+    label { display:block; margin-bottom:0.25rem; font-size:0.9rem }
+    .row { display:flex; gap:0.5rem; align-items:center }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>WIIG - Simulador de WII</h1>
+    <small>Proyecto: Simulador de control Wii — archivo WIIG.html</small>
+  </header>
+
+  <main class="simulator">
+    <section class="panel">
+      <label>Área de apuntado (mueve el puntero con el ratón o toca en pantalla)</label>
+      <div id="pointerArea" tabindex="0">
+        <div id="dot" class="dot" style="left:50%; top:50%"></div>
+      </div>
+
+      <div style="margin-top:0.75rem" class="row">
+        <div>
+          <label>Controles</label>
+          <div class="buttons">
+            <button id="btnA" class="primary">A</button>
+            <button id="btnB">B</button>
+            <button id="btnPlus">+</button>
+            <button id="btnMinus">-</button>
+            <button id="btnHome">Home</button>
+            <button id="btnShake">Shake</button>
+          </div>
+        </div>
+        <div style="flex:1">
+          <label>Tilt (simulado)</label>
+          <div class="row">
+            <input id="tiltX" type="range" min="-90" max="90" value="0" />
+            <input id="tiltY" type="range" min="-90" max="90" value="0" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="panel" style="flex:0.8">
+      <label>Eventos</label>
+      <div id="log" class="console" aria-live="polite"></div>
+
+      <div style="margin-top:0.75rem">
+        <label>Estado actual</label>
+        <div id="state">Listo</div>
+      </div>
+
+      <div style="margin-top:0.75rem">
+        <label>Exportar (JSON)</label>
+        <button id="export">Exportar estado</button>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    // Variables de estado del "Wiimote" simulado
+    const dot = document.getElementById('dot');
+    const area = document.getElementById('pointerArea');
+    const logEl = document.getElementById('log');
+    const stateEl = document.getElementById('state');
+
+    let state = {
+      pointer: { x: 0.5, y: 0.5 }, // porcentajes
+      buttons: { A:false, B:false, Plus:false, Minus:false, Home:false },
+      tilt: { x:0, y:0 },
+      shaken: false,
+      lastUpdated: new Date().toISOString()
+    };
+
+    function log(msg){
+      const time = new Date().toLocaleTimeString();
+      logEl.innerText = `[${time}] ${msg}\n` + logEl.innerText;
+    }
+
+    function updateDot(){
+      const rect = area.getBoundingClientRect();
+      const x = state.pointer.x * rect.width;
+      const y = state.pointer.y * rect.height;
+      dot.style.left = x + 'px';
+      dot.style.top = y + 'px';
+      state.lastUpdated = new Date().toISOString();
+      stateEl.innerText = JSON.stringify(state, null, 2);
+    }
+
+    // Pointer events
+    function setPointerClientPos(clientX, clientY){
+      const rect = area.getBoundingClientRect();
+      const x = Math.min(Math.max(clientX - rect.left, 0), rect.width);
+      const y = Math.min(Math.max(clientY - rect.top, 0), rect.height);
+      state.pointer.x = x / rect.width;
+      state.pointer.y = y / rect.height;
+      updateDot();
+    }
+
+    area.addEventListener('mousemove', (e)=>{
+      if (e.buttons === 1){ // solo cuando se arrastra con el botón primario
+        setPointerClientPos(e.clientX, e.clientY);
+        log('Pointer arrastrado a ' + Math.round(state.pointer.x*100) + '%, ' + Math.round(state.pointer.y*100) + '%');
+      }
+    });
+
+    area.addEventListener('click', (e)=>{
+      setPointerClientPos(e.clientX, e.clientY);
+      log('Pointer clic en ' + Math.round(state.pointer.x*100) + '%, ' + Math.round(state.pointer.y*100) + '%');
+    });
+
+    // Touch support
+    area.addEventListener('touchmove', (e)=>{
+      const t = e.touches[0];
+      setPointerClientPos(t.clientX, t.clientY);
+      log('Pointer táctil en ' + Math.round(state.pointer.x*100) + '%, ' + Math.round(state.pointer.y*100) + '%');
+      e.preventDefault();
+    }, { passive:false });
+
+    // Buttons
+    function toggleButton(name){
+      state.buttons[name] = !state.buttons[name];
+      log('Botón ' + name + (state.buttons[name] ? ' PRESIONADO' : ' SOLTADO'));
+      updateDot();
+    }
+
+    document.getElementById('btnA').addEventListener('click', ()=> toggleButton('A'));
+    document.getElementById('btnB').addEventListener('click', ()=> toggleButton('B'));
+    document.getElementById('btnPlus').addEventListener('click', ()=> toggleButton('Plus'));
+    document.getElementById('btnMinus').addEventListener('click', ()=> toggleButton('Minus'));
+    document.getElementById('btnHome').addEventListener('click', ()=> toggleButton('Home'));
+
+    // Shake simulation
+    document.getElementById('btnShake').addEventListener('click', ()=>{
+      state.shaken = true;
+      log('Shake simulado');
+      setTimeout(()=>{ state.shaken = false; updateDot(); }, 700);
+      updateDot();
+    });
+
+    // Tilt
+    const tiltX = document.getElementById('tiltX');
+    const tiltY = document.getElementById('tiltY');
+    tiltX.addEventListener('input', ()=>{ state.tilt.x = Number(tiltX.value); log('Tilt X: '+state.tilt.x); updateDot(); });
+    tiltY.addEventListener('input', ()=>{ state.tilt.y = Number(tiltY.value); log('Tilt Y: '+state.tilt.y); updateDot(); });
+
+    // Export
+    document.getElementById('export').addEventListener('click', ()=>{
+      const data = JSON.stringify(state, null, 2);
+      const blob = new Blob([data], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'wiimote-state.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      log('Estado exportado');
+    });
+
+    // Inicializar
+    window.addEventListener('resize', updateDot);
+    updateDot();
+    log('Simulador iniciado');
+  </script>
+</body>
+</html>
